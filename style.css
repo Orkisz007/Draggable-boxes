@@ -9,6 +9,11 @@ body {
     margin: 0;
 }
 
+div {
+    width: 150px;
+    height: 150px;
+}
+
 .draggable {
     position: fixed;
     display: flex;

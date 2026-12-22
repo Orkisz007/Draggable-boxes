@@ -1,5 +1,6 @@
 let boxes = {
     box:            document.getElementsByClassName('draggable'),
+    properties:     [{x: 0, y: 0, size: 0, deltaX: 0, deltaY: 0}],
     settings:       document.getElementsByClassName('settings'),
     currId:         -1,
     cursorPos:      {x: 0, y: 0}
@@ -10,15 +11,15 @@ let settings = {
     background:     document.getElementsByName('backgroundColor'),
     color:          document.getElementsByName('fontColor'),
     size:           document.getElementsByName('size'),
-    outlineWidth:   document.getElementsByName('outlineWidth'),
-    outlineColor:   document.getElementsByName("outlineColor"),
-    outlineEnabled: document.getElementsByName("outlineEnabled"),
+    borderWidth:    document.getElementsByName('borderWidth'),
+    borderColor:    document.getElementsByName("borderColor"),
+    borderEnabled:  document.getElementsByName("borderEnabled"),
     isDraggable:    document.getElementsByName("isDraggable")
 };
 
 let indicators = {
     size:           document.getElementsByClassName('sizeIndicator'),
-    outlineWidth:   document.getElementsByClassName('outlineWidthIndicator'),
+    borderWidth:    document.getElementsByClassName('borderWidthIndicator'),
 };
 
 let menuElements = {
@@ -28,8 +29,6 @@ let menuElements = {
 }
 
 let playground = document.getElementById('Playground');
-
-let style;
 
 let newBlockTemplate = document.createElement('div');
 newBlockTemplate.className = 'draggable';
@@ -53,17 +52,17 @@ newSettingsTemplate.innerHTML = `
         <input type="color" name="fontColor">
     </label>
     <label class="checkbox">
-        Outline:
-        <input type="checkbox" name="outlineEnabled" checked>
+        border:
+        <input type="checkbox" name="borderEnabled" checked>
     </label>
     <label class="color">
-        <abbr title="Outline color">Outline Col:</abbr>
-        <input type="color" name="outlineColor">
+        <abbr title="border color">border Col:</abbr>
+        <input type="color" name="borderColor">
     </label>
     <label class="slider">
-        <abbr title="Outline width">Outline Width:</abbr>
-        <input type="range" name="outlineWidth" min="0" max="5" value="3">
-        <span class="outlineWidthIndicator"></span>
+        <abbr title="border width">border Width:</abbr>
+        <input type="range" name="borderWidth" min="0" max="5" value="3">
+        <span class="borderWidthIndicator"></span>
     </label>
     <label class="checkbox">
         Draggable:
@@ -85,67 +84,87 @@ menuElements.add.addEventListener('click', () => {
     createNewBlock("");
 })
 
-let mouseHandler = (event) => {moveBox(event)};
+let mouseHandler = (e) => {
+    boxes.properties.at(boxes.currId).x = e.x - boxes.cursorPos.x;
+    boxes.properties.at(boxes.currId).y = e.y - boxes.cursorPos.y;
+    checkEdges(boxes.currId);
+    boxes.box.item(boxes.currId).style.translate = `
+        ${boxes.properties.at(boxes.currId).x}px ${boxes.properties.at(boxes.currId).y}px
+    `;
+};
 playground.addEventListener('mousedown', (e) => {
     boxes.currId = getIndex(e, '.draggable', boxes.box);
-    if (boxes.currId >= 0) {
-        if (settings.isDraggable.item(boxes.currId).checked) {
-            locateCursor(e);
-            addEventListener('mousemove', mouseHandler);
-            addEventListener('mouseup',
-                () => {removeEventListener('mousemove', mouseHandler);},
-                {once: true}
-            );
-        }
-    }
+    // console.log(boxes.properties.at(boxes.currId));
+    // console.log(boxes.box.item(boxes.currId).getBoundingClientRect());
+    if (boxes.currId < 0)
+        return;
+    if (!settings.isDraggable.item(boxes.currId).checked)
+        return;
+    locateCursor(e);
+    addEventListener('mousemove', mouseHandler);
+    addEventListener('mouseup',
+        () => {removeEventListener('mousemove', mouseHandler);},
+        {once: true}
+    );
 })
 
 playground.addEventListener('dblclick', (e) => {
     const index = getIndex(e, '.draggable', boxes.box);
-    if (index >= 0) {
-        boxes.box.item(index).style.boxShadow = `
-        0 0 10px ${parseInt(settings.outlineWidth.item(index).value) + 3}px ${settings.color.item(index).value}
-    `;
-        boxes.settings.item(index).style.backgroundColor = '#dfdfdf';
-        menuElements.toggle.parentElement.classList.toggle('visible', true);
-        boxes.settings.item(index).scrollIntoView();
-        setTimeout(function () {
-            boxes.box.item(index).style.boxShadow = 'none';
-            boxes.settings.item(index).style.backgroundColor = '#fff';
-        }, 1500);
-    }
+    if (index < 0)
+        return;
+    highlight(index);
+    menuElements.toggle.parentElement.classList.toggle('visible', true);
+    boxes.settings.item(index).scrollIntoView();
+    setTimeout(function () {
+        removeHighlight();
+    }, 1500);
 
 })
 
 menuElements.menu.addEventListener('input', (e) => {
     const index = getIndex(e, '.settings', boxes.settings);
-    if (index > -1) {
-        changeSettings(index);
-    }
+    if (index < 0)
+        return;
+    changeSettings(index);
 })
 
 menuElements.menu.addEventListener('click', (e) => {
     const index = getIndex(e, '.settings', boxes.settings);
-    if (e.target.classList.contains('close') && index >= 0) {
-        removeElement(index);
-    }
+    if (index < 0)
+        return;
+    if (!e.target.classList.contains('close'))
+        return;
+    removeElement(index);
 })
 
 menuElements.menu.addEventListener('mouseover', (e) => {
     const index = getIndex(e, '.settings', boxes.settings);
-    if (index >= 0) {
-        boxes.box.item(index).style.boxShadow = `
-            0 0 10px ${parseInt(settings.outlineWidth.item(index).value) +3}px ${settings.color.item(index).value}
-        `;
-        boxes.settings.item(index).style.backgroundColor = '#dfdfdf';
-    }
+    if (index < 0)
+        return;
+    highlight(index);
 })
 
-menuElements.menu.addEventListener('mouseout', (e) => {
-    const index = getIndex(e, '.settings', boxes.settings);
-    if (index >= 0) {
-        boxes.box.item(index).style.boxShadow = 'none';
-        boxes.settings.item(index).style.backgroundColor = '#fff';
+function highlight(index) {
+    boxes.box.item(index).style.boxShadow = `
+        0 0 10px ${parseInt(settings.borderWidth.item(index).value) +3}px ${settings.color.item(index).value}
+    `;
+    boxes.settings.item(index).style.backgroundColor = '#dfdfdf';
+}
+
+function removeHighlight(index) {
+    boxes.box.item(index).style.boxShadow = 'none';
+    boxes.settings.item(index).style.backgroundColor = '#fff';
+}
+
+menuElements.menu.addEventListener('mouseout', () => {
+    for (let i = 0; i < boxes.box.length; i++)
+        removeHighlight(i);
+})
+
+addEventListener("resize", () => {
+    for (let i = 0; i < boxes.box.length; i++) {
+        checkEdges(i);
+        boxes.box.item(i).style.translate = `${boxes.properties.at(i).x}px ${boxes.properties.at(i).y}px`;
     }
 })
 
@@ -157,55 +176,89 @@ function getIndex(e, className, prop) {
 }
 
 function createNewBlock(value) {
-    let i = boxes.box.length;
+    let index = boxes.box.length;
 
     playground.append(newBlockTemplate.cloneNode(true));
     menuElements.menu.append(newSettingsTemplate.cloneNode(true));
 
-    settings.background.item(i).value = `
+    settings.background.item(index).value = `
         #${Math.floor(Math.random() * 16777216).toString(16).padStart(6, "0")}
     `;
-    settings.color.item(i).value = `#${Math.floor(Math.random() * 16777216).toString(16).padStart(6, "0")}`;
+    settings.color.item(index).value = `#${Math.floor(Math.random() * 16777216).toString(16).padStart(6, "0")}`;
 
-    boxes.box.item(i).style.transform =
-        `translate(
-            ${Math.random() * (innerWidth - settings.size.item(i).value)}px,
-            ${Math.random() * (innerHeight - settings.size.item(i).value)}px
-        )`;
-    boxes.box.item(i).style.left = ``;
+    boxes.box.item(index).style.translate = `
+            ${Math.random() * (innerWidth - settings.size.item(index).value)}px
+            ${Math.random() * (innerHeight - settings.size.item(index).value)}px
+        `;
+    boxes.box.item(index).style.left = ``;
 
-    settings.text.item(i).value = value;
+    settings.text.item(index).value = value;
 
-    changeSettings(i);
+    boxes.properties.push({x: 0, y: 0, size: 0, deltaX: 0, deltaY: 0});
+
+    changeSettings(index);
 }
 
-function changeSettings(i) {
-    boxes.box.item(i).style.backgroundColor = settings.background.item(i).value;
-    boxes.box.item(i).style.color = settings.color.item(i).value;
-    boxes.box.item(i).style.width = `${settings.size.item(i).value}px`;
-    boxes.box.item(i).style.height = `${settings.size.item(i).value}px`;
-    boxes.box.item(i).children.item(0).textContent = settings.text.item(i).value;
+function changeSettings(id) {
+    console.log("changeSettings");
+    boxes.box.item(id).style.backgroundColor = settings.background.item(id).value;
+    boxes.box.item(id).style.color = settings.color.item(id).value;
+    boxes.box.item(id).children.item(0).textContent = settings.text.item(id).value;
+    indicators.size.item(id).textContent = `${settings.size.item(id).value}px`;
+    resize(id);
     
-    indicators.size.item(i).textContent = `${settings.size.item(i).value}px`;
+    indicators.borderWidth.item(id).textContent = `${settings.borderWidth.item(id).value}px`;
+    console.log("reached");
+    changeBorder(id);
+    getBoxPosition(id);
+    checkEdges(id);
+    boxes.box.item(id).style.translate = `${boxes.properties.at(id).x}px ${boxes.properties.at(id).y}px`;
+}
 
-    indicators.outlineWidth.item(i).textContent = `${settings.outlineWidth.item(i).value}px`;
-    if (settings.outlineEnabled.item(i).checked) {
-        settings.outlineColor.item(i).disabled = false;
-        settings.outlineWidth.item(i).disabled = false;
-        boxes.box.item(i).style.outline = `
-            ${settings.outlineWidth.item(i).value}px solid ${settings.outlineColor.item(i).value}
+function resize(id) {
+    boxes.properties.at(id).size = boxes.box.item(id).getBoundingClientRect().width;
+    boxes.box.item(id).style.height = `${settings.size.item(id).value}px`;
+    boxes.box.item(id).style.width = `${settings.size.item(id).value}px`;
+    adjustPosition(id);
+}
+
+function changeBorder(id) {
+    boxes.properties.at(id).size = boxes.box.item(id).getBoundingClientRect().width;
+    if (settings.borderEnabled.item(id).checked) {
+        console.log(true);
+        settings.borderColor.item(id).disabled = false;
+        settings.borderWidth.item(id).disabled = false;
+        boxes.box.item(id).style.border = `
+            ${settings.borderWidth.item(id).value}px solid ${settings.borderColor.item(id).value}
         `;
     }
     else {
-        settings.outlineColor.item(i).disabled = true;
-        settings.outlineWidth.item(i).disabled = true;
-        boxes.box.item(i).style.outline = 'none';
+        console.log(false);
+        settings.borderColor.item(id).disabled = true;
+        settings.borderWidth.item(id).disabled = true;
+        boxes.box.item(id).style.border = 'none';
     }
+    boxes.properties.at(id).size = boxes.box.item(id).getBoundingClientRect().width;
+    adjustPosition(id);
 }
 
-function removeElement(i) {
-    boxes.box.item(i).remove();
-    boxes.settings.item(i).remove();
+function adjustPosition(id) {
+    let bBox = boxes.box.item(id).getBoundingClientRect();
+    boxes.properties.at(id).x = bBox.x - (bBox.width - boxes.properties.at(id).size) / 2;
+    boxes.properties.at(id).y = bBox.y - (bBox.height - boxes.properties.at(id).size) / 2;
+    checkEdges(id);
+    boxes.box.item(id).style.translate = `${boxes.properties.at(id).x}px ${boxes.properties.at(id).y}px`;
+}
+
+function getBoxPosition(id) {
+    let translate = boxes.box.item(id).getBoundingClientRect();
+    boxes.properties.at(id).x = translate.x;
+    boxes.properties.at(id).y = translate.y;
+}
+
+function removeElement(id) {
+    boxes.box.item(id).remove();
+    boxes.settings.item(id).remove();
 }
 
 createNewBlock("Drag me!");
@@ -216,72 +269,64 @@ function locateCursor(
      */
     e
 ) {
-    style = getComputedStyle(boxes.box.item(boxes.currId));
-    let transform = style.getPropertyValue('transform').slice(7, -1).split(', ');
-    boxes.cursorPos.x = Math.round(e.x - parseFloat(transform.at(4)));
-    boxes.cursorPos.y = Math.round(e.y - parseFloat(transform.at(5)));
+    getBoxPosition(boxes.currId);
+    boxes.cursorPos.x = Math.round(e.x - boxes.properties.at(boxes.currId).x);
+    boxes.cursorPos.y = Math.round(e.y - boxes.properties.at(boxes.currId).y);
 }
 
-function moveBox(
-    /**
-      * @type {Event}
-      */
-    e
-) {
-    let x = e.x - boxes.cursorPos.x;
-    let y = e.y - boxes.cursorPos.y;
-    let outlineWidth = 0;
-    if (settings.outlineEnabled.item(boxes.currId).checked)
-         outlineWidth = parseInt(settings.outlineWidth.item(boxes.currId).value);
-    let size = parseInt(settings.size.item(boxes.currId).value) + outlineWidth;
-    if (x < 0)
-        x = settings.outlineWidth.item(boxes.currId).value;
-    else if (x + size > innerWidth)
-        x = innerWidth - size;
-    if (y < 0)
-        y = settings.outlineWidth.item(boxes.currId).value;
-    else if (y + size > innerHeight)
-        y = innerHeight - size;
-    boxes.box.item(boxes.currId).style.transform =
-        `translate(${x}px, ${y}px)`;
+
+function checkEdges(id) {
+    if (boxes.properties.at(id).x < 0)
+        boxes.properties.at(id).x = 0;
+    else if (boxes.properties.at(id).x + boxes.properties.at(id).size > innerWidth)
+        boxes.properties.at(id).x = innerWidth - boxes.properties.at(id).size;
+    if (boxes.properties.at(id).y < 0)
+        boxes.properties.at(id).y = 0;
+    else if (boxes.properties.at(id).y + boxes.properties.at(id).size > innerHeight)
+        boxes.properties.at(id).y = innerHeight - boxes.properties.at(id).size;
 }
 
 function checkCollision() {
     if (boxes.box.length < 2)
-        return;
-    let styleI;
-    let styleJ;
-    let transformI;
-    let transformJ;
-    let outlineWidthI;
-    let outlineWidthJ;
-    let sizeI;
-    let sizeJ;
+        return false;
+    let bBoxI;
+    let bBoxJ;
     for (let i = 0; i < boxes.box.length; i++) {
-        if (settings.outlineEnabled.item(i).checked)
-            outlineWidthI = parseInt(settings.outlineWidth.item(i).value);
-        sizeI = parseInt(settings.size.item(i).value) + outlineWidthI;
-        styleI = getComputedStyle(boxes.box.item(i));
-        transformI = styleI.getPropertyValue('transform').slice(7, -1).split(', ');
+        bBoxI = boxes.properties.at(i);
         for (let j = 0; j < boxes.box.length; j++) {
-            if (settings.outlineEnabled.item(j).checked)
-                outlineWidthJ = parseInt(settings.outlineWidth.item(j).value);
-            sizeJ = parseInt(settings.size.item(j).value) + outlineWidthJ;
-            styleJ = getComputedStyle(boxes.box.item(j));
-            transformJ = styleJ.getPropertyValue('transform').slice(7, -1).split(', ')
-            if (true/*To figure out*/) {
-                console.log('collision');
-            }
+            if (boxes.box.item(i) === boxes.box.item(j))
+                continue;
+            bBoxJ = boxes.properties.at(j);
+            if (bBoxI.x + bBoxI.size <= bBoxJ.x)
+                continue;
+            if (bBoxJ.x + bBoxJ.size <= bBoxI.x)
+                continue;
+            if (bBoxI.y + bBoxI.size <= bBoxJ.y)
+                continue;
+            if (bBoxJ.y + bBoxJ.size <= bBoxI.y)
+                continue;
+            return true;
         }
     }
+    return false;
 }
 
 function boxMovesBox() {
 
 }
 
-setInterval(gameLoop, 10);
+setInterval(gameLoop, 50);
+
+function getDeltas(id) {
+    boxes.properties.at(id).deltaX = translate.x - boxes.properties.at(id).x;
+    boxes.properties.at(id).deltaY = translate.y - boxes.properties.at(id).y;
+    console.log(`DeltaX: ${boxes.properties.at(id).deltaX}, DeltaY: ${boxes.properties.at(id).deltaY}`)
+}
 
 function gameLoop() {
-    checkCollision();
+    console.log(checkCollision());
+    for (let id in boxes.properties) {
+        getDeltas(id);
+    }
+
 }
